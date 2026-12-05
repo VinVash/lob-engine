@@ -88,6 +88,17 @@ Measured on an Intel Core i9-9880H @ 2.3 GHz (MacBook Pro, macOS 14), Apple clan
 Per-op latency uses `rdtsc` around each call, so it includes about 10–20 ns of timer
 overhead. The first pass is discarded as warm-up.
 
+**Real data: full NASDAQ TotalView-ITCH 5.0 day** (2019-01-30, 11.2 GB, 368.4M messages, 8,714 symbols):
+
+| book | wall time | CPU time (user+sys) | throughput (wall) | throughput (CPU) |
+|---|---:|---:|---:|---:|
+| naive (`std::map` + `std::list`) | 361.4 s | 327.1 s | 1.02 M msgs/s | 1.13 M msgs/s |
+| fast | 104.9 s | 77.7 s | **3.51 M msgs/s (3.4x)** | 4.74 M msgs/s (4.2x) |
+
+- Both books apply all 368.4M messages with **0 rejected operations**: every execute, cancel, delete and replace finds its order. Every book is empty at the close, as it should be.
+- Per-message latency for the fast book over the full day (parse + apply, `--latency`): **p50 168 ns, p99 1083 ns, p99.9 3337 ns**. The max is 16 ms, which is a page fault or OS preemption, since nothing is pinned on macOS.
+- The 11 GB file does not fit in the page cache next to everything else on a 16 GB machine. Wall time therefore includes disk reads: the fast run was about 74% CPU-bound. The CPU-time column is the engine's own cost.
+
 **Replay** (synthetic ITCH, 20M messages, 500 stocks, 2.76M resting orders at the end):
 
 | book | time | throughput |
@@ -130,12 +141,11 @@ exactly this sliding-window ID pattern, so the index uses a mixing hash (murmur 
 ## Data
 
 Real data comes from `scripts/fetch_sample.sh`, which downloads a full TotalView-ITCH 5.0
-day from `emi.nasdaq.com`. That data isn't committed, and I have not yet benchmarked a full
-real day; all the numbers above are from the synthetic generator. The generator's stream is
-byte-identical across platforms (its own splitmix64 RNG). Every E/C/X/D/U references a live
-order, so replay must end with `rejected == 0`. Its mid price random-walks and adds never
-match in replay mode, so synthetic books can end up crossed. A real exchange feed would not
-show that.
+day from `emi.nasdaq.com` into `data/`. That data is gitignored. The synthetic generator
+(`lob_gen_itch`) is used for tests and quick benchmarks. Its stream is byte-identical across
+platforms (its own splitmix64 RNG). Every E/C/X/D/U references a live order, so replay must
+end with `rejected == 0`. Its mid price random-walks and adds never match in replay mode,
+so synthetic books can end up crossed. The real feed does not show that.
 
 ## Scope
 
