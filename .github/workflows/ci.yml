@@ -1,0 +1,24 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [release, debug]   # debug = ASan + UBSan
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }} -DLOB_NATIVE=OFF
+      - name: Build
+        run: cmake --build build/${{ matrix.preset }} -j 4
+      - name: Test
+        env:
+          LOB_DIFF_OPS: ${{ matrix.preset == 'debug' && '100000' || '1000000' }}
+        run: ctest --preset ${{ matrix.preset }}
+      - name: Replay smoke test
+        if: matrix.preset == 'release'
+        run: |
+          ./build/release/lob_gen_itch /tmp/s.itch --stocks 16 --messages 2000000
+          ./build/release/lob_replay /tmp/s.itch --latency --top 3
