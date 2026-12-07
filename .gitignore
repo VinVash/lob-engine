@@ -2,7 +2,7 @@ build/
 *.itch
 !tests/data/sample.itch
 *.gz
-data/
+/data/
 .cache/
 compile_commands.json
 .DS_Store
